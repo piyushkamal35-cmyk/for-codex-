@@ -1,0 +1,10 @@
+{
+  "name": " PinyPal  8.0 (experimental)",
+  "description": "Language learning app that uses gamification to teach vocabulary through daily bite-sized lessons and streaks.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
