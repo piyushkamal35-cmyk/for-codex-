@@ -8,6 +8,8 @@ interface EvaluateParams {
   mimeType?: string;
 }
 
+import { resolveApiUrl } from '../../../utils/apiUrl';
+
 interface AssessPronunciationResponse {
   accuracyScore?: number;
   rating?: string;
@@ -48,7 +50,7 @@ export async function evaluatePronunciationWithGemini({
   userBase64,
   mimeType = 'audio/webm',
 }: EvaluateParams): Promise<LiveTranscribeResult> {
-  const response = await fetch('/api/assess-pronunciation', {
+  const response = await fetch(resolveApiUrl('/api/assess-pronunciation'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({

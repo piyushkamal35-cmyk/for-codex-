@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">PinyinPal</string>
+    <string name="title_activity_main">PinyinPal</string>
+    <string name="package_name">com.pinypal.app</string>
+    <string name="custom_url_scheme">com.pinypal.app</string>
+</resources>

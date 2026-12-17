@@ -1,4 +1,5 @@
 import { audioService } from "./services/audioService";
+import { resolveApiUrl } from "./utils/apiUrl";
 import type { LessonContent } from "./components/dailyLesson/types";
 import type { RoleplayMessage, RoleplayEvaluation } from "./types/roleplay";
 
@@ -7,7 +8,7 @@ async function postJson<T>(url: string, body: unknown, fallbackError: string): P
     ? AbortSignal.timeout(25000)
     : undefined;
 
-  const response = await fetch(url, {
+  const response = await fetch(resolveApiUrl(url), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),

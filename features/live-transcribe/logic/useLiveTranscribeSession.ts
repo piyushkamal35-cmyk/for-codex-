@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
+import { resolveWsUrl } from '../../../utils/apiUrl';
 import toast from 'react-hot-toast';
 import { LiveTranscribeState, LiveTranscribeResult, LiveTranscribeConfig } from '../types';
 import { useAudioStreamer } from './useAudioStreamer';
@@ -133,10 +134,11 @@ export function useLiveTranscribeSession({
     }
 
     try {
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const wsUrl = `${protocol}//${window.location.host}/live?mode=transcribe&hanzi=${encodeURIComponent(
-        targetHanzi
-      )}&pinyin=${encodeURIComponent(targetPinyin)}`;
+      const wsUrl = resolveWsUrl(
+        `/live?mode=transcribe&hanzi=${encodeURIComponent(
+          targetHanzi
+        )}&pinyin=${encodeURIComponent(targetPinyin)}`
+      );
 
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;

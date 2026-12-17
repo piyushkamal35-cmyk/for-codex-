@@ -1,3 +1,5 @@
+import { resolveApiUrl } from "../utils/apiUrl";
+
 class AudioService {
   private currentAudio: HTMLAudioElement | null = null;
   private activePlaybackId = 0;
@@ -34,7 +36,7 @@ class AudioService {
   private buildTtsUrl(text: string, lang: string, voice?: string): string {
     const queryParams = new URLSearchParams({ text, lang });
     if (voice) queryParams.set("voice", voice);
-    return `/api/tts?${queryParams.toString()}`;
+    return resolveApiUrl(`/api/tts?${queryParams.toString()}`);
   }
 
   async preloadAudio(text: string, lang = "zh-CN", voice?: string): Promise<string | null> {
