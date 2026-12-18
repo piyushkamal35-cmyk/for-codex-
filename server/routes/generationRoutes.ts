@@ -6,7 +6,7 @@ import {
   parseJsonResponse,
   FALLBACK_WORDS_POOL,
   FALLBACK_SENTENCES_POOL,
-} from "../geminiClient";
+} from "../geminiClient.js";
 
 const router = Router();
 

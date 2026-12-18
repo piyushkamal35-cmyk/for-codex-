@@ -1,12 +1,12 @@
 import express, { NextFunction, Request, Response } from "express";
 import fs from "fs";
 import path from "path";
-import { setupWebSocketServer } from "./server/liveWebSocket";
-import learningRoutes from "./server/routes/learningRoutes";
-import roleplayRoutes from "./server/routes/roleplayRoutes";
-import ttsRoutes from "./server/routes/ttsRoutes";
-import vocabBotRoutes from "./server/routes/vocabBotRoutes";
-import vocabularyRoutes from "./server/routes/vocabularyRoutes";
+import { setupWebSocketServer } from "./server/liveWebSocket.js";
+import learningRoutes from "./server/routes/learningRoutes.js";
+import roleplayRoutes from "./server/routes/roleplayRoutes.js";
+import ttsRoutes from "./server/routes/ttsRoutes.js";
+import vocabBotRoutes from "./server/routes/vocabBotRoutes.js";
+import vocabularyRoutes from "./server/routes/vocabularyRoutes.js";
 
 const app = express();
 

@@ -7,7 +7,7 @@ import {
   Modality,
   Session,
 } from "@google/genai";
-import { getAiClient } from "./geminiClient";
+import { getAiClient } from "./geminiClient.js";
 
 type SendWsMessage = (payload: Record<string, unknown>) => void;
 

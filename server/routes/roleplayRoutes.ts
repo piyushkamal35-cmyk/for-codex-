@@ -4,7 +4,7 @@ import {
   getAiClient,
   generateContentWithFallback,
   parseJsonResponse,
-} from "../geminiClient";
+} from "../geminiClient.js";
 
 const router = Router();
 

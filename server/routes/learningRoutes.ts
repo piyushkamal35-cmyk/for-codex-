@@ -7,7 +7,7 @@ import {
   formatMultiTurnContents,
   FALLBACK_LESSON,
   MultiTurnHistoryEntry,
-} from "../geminiClient";
+} from "../geminiClient.js";
 
 const router = Router();
 

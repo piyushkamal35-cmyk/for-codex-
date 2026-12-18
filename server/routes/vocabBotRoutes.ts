@@ -5,7 +5,7 @@ import {
   parseJsonResponse,
   formatMultiTurnContents,
   MultiTurnHistoryEntry,
-} from "../geminiClient";
+} from "../geminiClient.js";
 
 const router = Router();
 

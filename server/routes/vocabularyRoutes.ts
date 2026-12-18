@@ -5,8 +5,8 @@ import {
   getAiClient,
   generateContentWithFallback,
   parseJsonResponse,
-} from "../geminiClient";
-import generationRoutes from "./generationRoutes";
+} from "../geminiClient.js";
+import generationRoutes from "./generationRoutes.js";
 
 const router = Router();
 

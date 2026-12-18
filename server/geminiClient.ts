@@ -4,7 +4,7 @@ export {
   FALLBACK_SENTENCES_POOL,
   FALLBACK_WORDS_POOL,
   OFFLINE_DICTIONARY,
-} from "../data/serverFallbacks";
+} from "../data/serverFallbacks.js";
 
 export interface MultiTurnHistoryEntry {
   sender?: string;
