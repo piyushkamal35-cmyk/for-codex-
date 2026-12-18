@@ -1,4 +1,4 @@
-import { DiscoverItem } from "../utils/discover/discoverTypes";
+import type { DiscoverItem } from "../utils/discover/discoverTypes.js";
 
 export const initialDefaultWords: DiscoverItem[] = [
   { id: "seed_w_1", english: "hello", hanzi: "你好", pinyin: "nǐ hǎo", example: "Nǐ hǎo! (Hello!)", memorizationTip: "Literally 'you good' - universal greeting." },

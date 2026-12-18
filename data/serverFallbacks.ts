@@ -1,4 +1,4 @@
-import { initialDefaultSentences } from "./initialVocabulary";
+import { initialDefaultSentences } from "./initialVocabulary.js";
 
 interface OfflineDictionaryEntry {
   hanzi: string;
