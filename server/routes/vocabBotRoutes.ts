@@ -1,6 +1,6 @@
 import { Router, Request, Response } from "express";
 import {
-  getAiClient,
+  getTextClient,
   generateContentWithFallback,
   parseJsonResponse,
   formatMultiTurnContents,
@@ -83,7 +83,7 @@ router.post("/vocab-bot/message", async (req: Request, res: Response) => {
   const cleanMsg = typeof body.message === "string" ? body.message.trim() : "";
 
   try {
-    const ai = getAiClient();
+    const ai = getTextClient();
     if (!ai) {
       return res.json({
         pinyin: "Nǐ hǎo! Qǐng shèzhì Gemini API Key yǐ qǐyòng zhìnéng cíhuì zhùshǒu.",

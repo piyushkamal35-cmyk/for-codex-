@@ -1,7 +1,7 @@
 import { Router, Request, Response } from "express";
 import { pinyin } from "pinyin-pro";
 import {
-  getAiClient,
+  getTextClient,
   generateContentWithFallback,
   parseJsonResponse,
   formatMultiTurnContents,
@@ -169,7 +169,7 @@ router.post("/daily-lesson", async (req: Request, res: Response) => {
   const effectiveSource = getTrimmedString(body.source, "automatic_today");
 
   try {
-    const ai = getAiClient();
+    const ai = getTextClient();
     if (!ai) {
       return res.json(
         wrapLessonResponse(FALLBACK_LESSON, effectiveTargetDate, effectiveSource, now)
@@ -241,7 +241,7 @@ router.post("/chat/message", async (req: Request, res: Response) => {
 
   try {
     const mode = resolveChatMode(body.sessionId);
-    const ai = getAiClient();
+    const ai = getTextClient();
 
     if (!ai) {
       return res.json(buildChatFallbackReply(messageText, "no_key"));

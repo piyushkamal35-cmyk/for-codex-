@@ -3,6 +3,7 @@ import { ThinkingLevel, Type } from "@google/genai";
 import { pinyin } from "pinyin-pro";
 import {
   getAiClient,
+  getTextClient,
   generateContentWithFallback,
   parseJsonResponse,
 } from "../geminiClient.js";
@@ -89,7 +90,7 @@ router.post("/translate", async (req: Request, res: Response) => {
   }
 
   try {
-    const ai = getAiClient();
+    const ai = getTextClient();
     if (!ai) {
       return res.status(503).json({
         error: "Gemini API key is not configured. Please check Settings > Secrets.",
@@ -175,7 +176,7 @@ router.post("/pinyin-english", async (req: Request, res: Response) => {
   const localPinyin = pinyin(text, { toneType: "symbol", nonZh: "consecutive" }) || text;
 
   try {
-    const ai = getAiClient();
+    const ai = getTextClient();
     if (!ai) {
       return res.json({ pinyin: localPinyin, english: "" });
     }
@@ -227,7 +228,7 @@ router.post("/enrich-word", async (req: Request, res: Response) => {
   }
 
   try {
-    const ai = getAiClient();
+    const ai = getTextClient();
     if (!ai) {
       return res.json(buildEnrichFallback(hanzi, pinyinText, english));
     }

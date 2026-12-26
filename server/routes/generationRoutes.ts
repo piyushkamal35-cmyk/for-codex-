@@ -1,7 +1,7 @@
 import { Router, Request, Response } from "express";
 import { pinyin } from "pinyin-pro";
 import {
-  getAiClient,
+  getTextClient,
   generateContentWithFallback,
   parseJsonResponse,
   FALLBACK_WORDS_POOL,
@@ -142,7 +142,7 @@ router.post("/generate-words", async (req: Request, res: Response) => {
   const existingSet = new Set(excludedList.map((w) => w.toLowerCase()));
 
   try {
-    const ai = getAiClient();
+    const ai = getTextClient();
     const selectedTopics = pickRandom(VOCAB_TOPICS);
 
     const exclusionPrompt = excludedList.length > 0
@@ -198,7 +198,7 @@ router.post("/generate-sentences", async (req: Request, res: Response) => {
   const excludedList = cleanExclusions(body.existingSentences);
 
   try {
-    const ai = getAiClient();
+    const ai = getTextClient();
     const selectedThemes = pickRandom(SENTENCE_THEMES);
 
     const exclusionPrompt = excludedList.length > 0

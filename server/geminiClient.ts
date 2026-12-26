@@ -1,4 +1,4 @@
-import { GenerateContentResponse, GoogleGenAI } from "@google/genai";
+import { GoogleGenAI } from "@google/genai";
 export {
   FALLBACK_LESSON,
   FALLBACK_SENTENCES_POOL,
@@ -93,106 +93,78 @@ export function formatMultiTurnContents(
   return contents;
 }
 
-function extractErrorDetails(err: unknown): { status: number; message: string } {
-  if (typeof err === "object" && err !== null) {
-    const status = "status" in err && typeof err.status === "number" ? err.status : 0;
-    const message =
-      "message" in err && typeof err.message === "string" ? err.message : String(err);
-    return { status, message };
-  }
-  return { status: 0, message: String(err ?? "") };
+// Audio and live sessions still require a genuine Gemini client.
+export function getTextClient() {
+  return getAiClient() ?? (process.env.NVIDIA_API_KEY?.trim() ? "nvidia" as const : null);
 }
 
-function isRetryableTransientError(status: number, message: string): boolean {
-  return (
-    [429, 503].includes(status) ||
-    /503|high demand|quota|UNAVAILABLE|RESOURCE_EXHAUSTED/i.test(message)
-  );
-}
-
-function isModelFallbackError(status: number, message: string): boolean {
-  return (
-    status === 404 ||
-    isRetryableTransientError(status, message) ||
-    /NOT_FOUND|not found|unsupported|available/i.test(message)
-  );
-}
-
-function sanitizeConfigForModel(
-  config: GenerateContentParamsWithoutModel["config"],
-  model: string
-): GenerateContentParamsWithoutModel["config"] {
-  if (!config || !model.startsWith("gemini-4-")) {
-    return config;
-  }
-  const {
-    temperature: _t,
-    topP: _tp,
-    topK: _tk,
-    candidateCount: _cc,
-    ...cleanConfig
-  } = config;
-  return cleanConfig;
-}
-
-async function invokeModelAttempt(
-  ai: GoogleGenAI,
-  params: GenerateContentParamsWithoutModel,
-  model: string
-): Promise<GenerateContentResponse> {
-  const sanitizedConfig = sanitizeConfigForModel(params.config, model);
-  try {
-    return await ai.models.generateContent({
-      ...params,
-      ...(sanitizedConfig ? { config: sanitizedConfig } : {}),
-      model,
-    });
-  } catch (err: unknown) {
-    if (!sanitizedConfig?.thinkingConfig) {
-      throw err;
-    }
-    const { thinkingConfig: _removed, ...restConfig } = sanitizedConfig;
-    return await ai.models.generateContent({
-      ...params,
-      config: restConfig,
-      model,
+function textMessages(contents: unknown) {
+  if (typeof contents === "string") return [{ role: "user", content: contents }];
+  if (!Array.isArray(contents) || !contents.length) return null;
+  const messages: {role: string; content: string}[] = [];
+  for (const turn of contents) {
+    if (!Array.isArray(turn?.parts) || !turn.parts.length ||
+        !turn.parts.every((part: {text?: string}) => typeof part?.text === "string")) return null;
+    messages.push({
+      role: turn.role === "model" ? "assistant" : "user",
+      content: turn.parts.map((part: {text: string}) => part.text).join("\n"),
     });
   }
+  return messages;
+}
+
+async function stepText(key: string, params: GenerateContentParamsWithoutModel,
+                        messages: NonNullable<ReturnType<typeof textMessages>>, timeout: number) {
+  const schema = params.config?.responseSchema as {required?: string[]} | undefined;
+  const system = [params.config?.systemInstruction, "Return only valid JSON, without Markdown or reasoning.",
+    schema ? "Follow this schema: " + JSON.stringify(schema) : ""].filter(Boolean).join("\n");
+  const response = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
+    method: "POST", redirect: "error", signal: AbortSignal.timeout(timeout),
+    headers: { Authorization: "Bearer " + key, "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({
+      model: "stepfun-ai/step-5-preview", stream: false, max_tokens: 4096,
+      messages: [{ role: "system", content: system }, ...messages],
+    }),
+  });
+  if (!response.ok) throw new Error("HTTP " + response.status);
+  const choice = (await response.json()).choices?.[0];
+  if (choice?.finish_reason === "length" || typeof choice?.message?.content !== "string")
+    throw new Error("Incomplete response");
+  const raw = choice.message.content.replace(/^\s*<think>[\s\S]*?<\/think>/i, "").trim();
+  const data = JSON.parse(raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
+  const wantsArray = typeof params.contents === "string" && params.contents.includes("Return a JSON array");
+  if (!data || typeof data !== "object" || Array.isArray(data) !== wantsArray ||
+      !Object.keys(data).length || data.error ||
+      schema?.required?.some(field => data[field] == null || data[field] === "")) {
+    throw new Error("Unexpected JSON shape");
+  }
+  return { text: JSON.stringify(data) };
 }
 
 export async function generateContentWithFallback(
-  ai: GoogleGenAI | null,
+  ai: GoogleGenAI | "nvidia" | null,
   params: GenerateContentParamsWithoutModel
-): Promise<GenerateContentResponse> {
-  if (!ai) {
-    throw new Error("No Gemini API Key provided");
-  }
-
-  const models = ["gemini-4-hydrogen", "gemini-3.1-flash-lite"];
-  let lastError: unknown = null;
-
-  for (const model of models) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        return await invokeModelAttempt(ai, params, model);
-      } catch (err: unknown) {
-        lastError = err;
-        const { status, message } = extractErrorDetails(err);
-
-        if (isRetryableTransientError(status, message) && attempt === 0) {
-          await new Promise<void>((resolve) =>
-            setTimeout(resolve, 350 + Math.random() * 250)
-          );
-          continue;
-        }
-
-        if (isModelFallbackError(status, message)) {
-          break;
-        }
-
-        throw err;
-      }
+): Promise<{text?: string}> {
+  const gemini = ai === "nvidia" ? null : ai;
+  const key = process.env.NVIDIA_API_KEY?.trim();
+  const messages = textMessages(params.contents);
+  const deadline = Date.now() + 21000;
+  if (key && messages) {
+    try {
+      return await stepText(key, params, messages, gemini ? 11000 : 21000);
+    } catch (err) {
+      const status = err instanceof Error && /^HTTP \d{3}$/.test(err.message) ? err.message :
+        err instanceof Error ? err.name : "unknown";
+      console.warn("NVIDIA text request failed", status, { fallback: Boolean(gemini) });
+      if (!gemini) throw new Error("NVIDIA text request failed");
     }
   }
-  throw lastError || new Error("All model fallbacks exhausted");
+  if (!gemini) throw new Error("No compatible AI provider configured");
+  const remaining = Math.max(1, deadline - Date.now());
+  return gemini.models.generateContent({
+    ...params,
+    model: "gemini-3.1-flash-lite",
+    config: { ...params.config, abortSignal: AbortSignal.timeout(remaining),
+              httpOptions: { timeout: remaining } },
+  });
 }

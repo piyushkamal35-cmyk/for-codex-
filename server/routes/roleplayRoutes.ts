@@ -1,7 +1,7 @@
 import { Router, Request, Response } from "express";
 import { pinyin } from "pinyin-pro";
 import {
-  getAiClient,
+  getTextClient,
   generateContentWithFallback,
   parseJsonResponse,
 } from "../geminiClient.js";
@@ -224,7 +224,7 @@ router.post("/roleplay/turn", async (req: Request, res: Response) => {
   const turnCount = asTurnCount(body.turnCount);
 
   try {
-    const ai = getAiClient();
+    const ai = getTextClient();
     if (!ai) {
       return res.json(createFallbackTurn(message, turnCount, false));
     }
