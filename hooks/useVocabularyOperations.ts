@@ -47,7 +47,7 @@ export const useVocabularyOperations = ({
   addXP,
 }: UseVocabularyOperationsProps): UseVocabularyOperationsReturn => {
   const [loading, setLoading] = useState(false);
-  const trashOps = useVocabularyTrashOps(user);
+  const trashOps = useVocabularyTrashOps(user, setWords);
 
   const hasExistingNormalizedWord = useCallback(
     (normalized: string): boolean => {
@@ -72,11 +72,6 @@ export const useVocabularyOperations = ({
   const addWord = useCallback(
     async (english: string): Promise<boolean> => {
       if (!user) return false;
-      if (!navigator.onLine) {
-        toast.error("Adding new words requires an internet connection.");
-        return false;
-      }
-
       const normalized = english.trim();
       if (hasExistingNormalizedWord(normalized)) return false;
 
@@ -168,9 +163,10 @@ export const useVocabularyOperations = ({
     async (id: string, updates: WordDetailsUpdate): Promise<void> => {
       if (!user) return;
       try {
-        await updateDoc(doc(db, "vocabulary", id), { ...updates });
+        const local = user.providerId === "guest-device";
+        if (!local) await updateDoc(doc(db, "vocabulary", id), { ...updates });
         setWords((prev) => prev.map((w) => (w.id === id ? { ...w, ...updates } : w)));
-        patchVocabCache(user.uid, id, updates);
+        if (!local) patchVocabCache(user.uid, id, updates);
       } catch (e: unknown) {
         console.error("Failed to update word details in Firestore", e);
       }
@@ -183,18 +179,21 @@ export const useVocabularyOperations = ({
       if (!user) return;
       setWords((prev) => prev.map((w) => (w.id === id ? { ...w, mastered: !w.mastered } : w)));
       try {
-        const wordRef = doc(db, "vocabulary", id);
-        const snap = await getDoc(wordRef);
-        if (!snap.exists()) {
-          setWords((prev) => prev.map((w) => (w.id === id ? { ...w, mastered: !w.mastered } : w)));
-          return;
+        let current: boolean;
+        if (user.providerId === "guest-device") {
+          const word = words.find((w) => w.id === id);
+          if (!word) return;
+          current = word.mastered;
+        } else {
+          const wordRef = doc(db, "vocabulary", id);
+          const snap = await getDoc(wordRef);
+          if (!snap.exists()) {
+            setWords((prev) => prev.map((w) => (w.id === id ? { ...w, mastered: !w.mastered } : w)));
+            return;
+          }
+          current = Boolean(snap.data().mastered);
+          await updateDoc(wordRef, { mastered: !current, userId: user.uid });
         }
-
-        const current = Boolean(snap.data().mastered);
-        await updateDoc(wordRef, {
-          mastered: !current,
-          userId: user.uid,
-        });
 
         if (!silent) {
           if (!current) {
@@ -210,31 +209,33 @@ export const useVocabularyOperations = ({
         if (!silent) toast.error("Failed to update status");
       }
     },
-    [user, addXP, setWords]
+    [user, words, addXP, setWords]
   );
 
   const updateWordSRS = useCallback(
     async (id: string, quality: number): Promise<void> => {
       if (!user) return;
+      const initial = { interval: 0, easeFactor: 2.5, repetitions: 0 };
+      if (user.providerId === "guest-device") {
+        setWords((prev) => prev.map((word) => word.id === id
+          ? { ...word, srs: calculateNextSRS(quality, word.srs || initial) }
+          : word
+        ));
+        return;
+      }
       try {
         const wordRef = doc(db, "vocabulary", id);
         const snap = await getDoc(wordRef);
         if (!snap.exists()) return;
 
         const word = snap.data() as VocabularyWord;
-        const currentSRS = word.srs || {
-          interval: 0,
-          easeFactor: 2.5,
-          repetitions: 0,
-        };
-
-        const newSRS = calculateNextSRS(quality, currentSRS);
+        const newSRS = calculateNextSRS(quality, word.srs || initial);
         await updateDoc(wordRef, { srs: newSRS });
       } catch (e: unknown) {
         console.error("Failed to update SRS", e);
       }
     },
-    [user]
+    [user, setWords]
   );
 
   return {

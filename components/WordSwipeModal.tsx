@@ -253,13 +253,12 @@ export const WordSwipeModal: React.FC<WordSwipeModalProps> = ({
                 />
               ) : (
                 <div className="w-full max-w-[330px] sm:max-w-[350px] aspect-[3/4.2] rounded-[2rem] p-8 flex flex-col items-center justify-center text-center bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-xl">
-                  <RefreshCw size={36} className="text-indigo-600 dark:text-indigo-400 animate-spin mb-4" />
+                  {isCurrentRefilling && <RefreshCw size={36} className="text-indigo-600 dark:text-indigo-400 animate-spin mb-4" />}
                   <h4 className="text-lg font-bold text-slate-900 dark:text-white mb-1.5">
-                    Refilling Queue...
+                    {isCurrentRefilling ? 'Refilling Queue...' : 'You’ve reached the end of this deck'}
                   </h4>
                   <p className="text-xs text-slate-500 dark:text-slate-400 max-w-[220px]">
-                    Generating new high-frequency{' '}
-                    {activeTab === 'words' ? 'words' : 'daily conversation sentences'} for you.
+                    {isCurrentRefilling ? 'Preparing more cards.' : 'Switch decks or practice your saved vocabulary.'}
                   </p>
                 </div>
               )}

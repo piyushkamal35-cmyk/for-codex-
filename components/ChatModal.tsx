@@ -127,16 +127,9 @@ export const ChatModal: React.FC<ChatModalProps> = ({ onClose }) => {
         geminiService.speak(response.hanzi || response.pinyin);
       }
     } catch (err: unknown) {
-      console.error('Chat error:', err);
-      toast.error('Gemini reconnecting...');
-      const errorMsg: ChatMessage = {
-        id: (Date.now() + 1).toString(),
-        sender: 'gemini',
-        pinyin: 'Wǒ de xìtǒng zhèngzài chóngqǐ, qǐng zài shì yīcì!',
-        english: 'My system is reconnecting, please try sending again!',
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      };
-      setMessages((prev) => [...prev, errorMsg]);
+      setMessages((prev) => prev.filter((message) => message.id !== userMsg.id));
+      setInputText(text);
+      toast.error(err instanceof Error ? err.message : 'Couldn’t reach the tutor. Please try again.', { duration: 4200 });
     } finally {
       setIsLoading(false);
     }

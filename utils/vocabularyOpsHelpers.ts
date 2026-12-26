@@ -70,6 +70,10 @@ export const saveNewWordToFirestoreOrLocal = async (
 ): Promise<void> => {
   const localId = `local_w_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const localWord: VocabularyWord = { id: localId, ...newWordBase };
+  if (userId.startsWith("guest_")) {
+    setWords((prev) => [localWord, ...prev]);
+    return;
+  }
   let firestoreSucceeded = false;
 
   try {

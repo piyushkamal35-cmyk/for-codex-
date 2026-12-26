@@ -1,4 +1,11 @@
-import { resolveApiUrl } from "../utils/apiUrl";
+import { hasBackend, resolveApiUrl } from "../utils/apiUrl";
+import { Capacitor, registerPlugin } from "@capacitor/core";
+import toast from "react-hot-toast";
+
+const pronunciation = registerPlugin<{
+  speak(options: { text: string; lang: string; rate: number }): Promise<void>;
+  stop(): Promise<void>;
+}>("Pronunciation");
 
 class AudioService {
   private currentAudio: HTMLAudioElement | null = null;
@@ -41,7 +48,7 @@ class AudioService {
 
   async preloadAudio(text: string, lang = "zh-CN", voice?: string): Promise<string | null> {
     const spokenText = this.cleanSpokenText(text);
-    if (!spokenText) return null;
+    if (!spokenText || !hasBackend() || !navigator.onLine) return null;
 
     const cacheKey = this.buildCacheKey(spokenText, lang, voice);
     const existingUrl = this.audioBlobCache.get(cacheKey);
@@ -89,7 +96,7 @@ class AudioService {
   }
 
   preloadWords(words: (string | { hanzi?: string })[], lang = "zh-CN", voice?: string): void {
-    if (words.length === 0) return;
+    if (words.length === 0 || !hasBackend() || !navigator.onLine) return;
 
     const texts = words
       .map((w) => (typeof w === "string" ? w : w.hanzi || ""))
@@ -112,6 +119,7 @@ class AudioService {
 
   cancelSpeech(): void {
     this.activePlaybackId++;
+    if (Capacitor.isPluginAvailable("Pronunciation")) void pronunciation.stop().catch(() => {});
 
     if (this.currentAudio) {
       try {
@@ -157,9 +165,20 @@ class AudioService {
           return;
         }
         this.currentAudio = null;
-        this.playBrowserFallback(spokenText, lang, rate, currentSessionId, finish);
+        if (Capacitor.isPluginAvailable("Pronunciation")) {
+          void pronunciation.speak({ text: spokenText, lang, rate }).catch(() => {
+            if (currentSessionId !== this.activePlaybackId) return;
+            toast.error("Check the installed voices in Android text-to-speech settings.", { id: "voice" });
+          }).finally(finish);
+        } else {
+          this.playBrowserFallback(spokenText, lang, rate, currentSessionId, finish);
+        }
       };
 
+      if (!hasBackend() || !navigator.onLine) {
+        handleAudioError();
+        return;
+      }
       try {
         const cacheKey = this.buildCacheKey(spokenText, lang, voice);
         const blobUrl = this.audioBlobCache.get(cacheKey);

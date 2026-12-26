@@ -1,4 +1,4 @@
-import { type Dispatch, type SetStateAction, useState, useEffect } from "react";
+import { type Dispatch, type SetStateAction, useState, useEffect, useMemo } from "react";
 import { User } from "firebase/auth";
 import {
   collection,
@@ -47,8 +47,11 @@ export const useVocabularyFirestore = (
   const [words, setWords] = useState<VocabularyWord[]>([]);
   const [trashWords, setTrashWords] = useState<VocabularyWord[]>([]);
   const [initializing, setInitializing] = useState(true);
+  const guestUid = user?.providerId === "guest-device" ? user.uid : null;
+  const [loadedGuest, setLoadedGuest] = useState<string | null>(null);
 
   useEffect(() => {
+    setLoadedGuest(null);
     if (!user) {
       setWords([]);
       setTrashWords([]);
@@ -64,21 +67,28 @@ export const useVocabularyFirestore = (
     const loadCachedData = async (): Promise<void> => {
       let parsedWords = parseCachedWords(readCachedStorage(cacheKey));
 
-      if (!parsedWords || parsedWords.length === 0) {
+      if (!parsedWords || (!guestUid && parsedWords.length === 0)) {
         const idbWords = await idbGet<VocabularyWord[]>(cacheKey);
         if (Array.isArray(idbWords) && idbWords.length > 0) {
           parsedWords = idbWords;
-          debouncedStorageSet(cacheKey, idbWords, 300);
+          if (!guestUid) debouncedStorageSet(cacheKey, idbWords, 300);
         }
       }
 
-      if (!isCancelled && !hasSnapshotResolved && parsedWords && parsedWords.length > 0) {
+      if (isCancelled || hasSnapshotResolved) return;
+      if (guestUid) {
+        const cutoff = Date.now() - THIRTY_DAYS_MS;
+        setWords((parsedWords ?? []).filter((word) => !word.deletedAt || word.deletedAt > cutoff));
+        setLoadedGuest(guestUid);
+        setInitializing(false);
+      } else if (parsedWords && parsedWords.length > 0) {
         setWords(parsedWords);
         setInitializing(false);
       }
     };
 
     void loadCachedData();
+    if (guestUid) return () => { isCancelled = true; };
 
     const vocabQuery = query(
       collection(db, "vocabulary"),
@@ -131,12 +141,31 @@ export const useVocabularyFirestore = (
       isCancelled = true;
       unsubscribe();
     };
-  }, [user]);
+  }, [user, guestUid]);
+
+  useEffect(() => {
+    if (!guestUid || guestUid !== loadedGuest) return;
+    const key = VOCAB_CACHE_KEY(guestUid);
+    try {
+      localStorage.setItem(key, JSON.stringify(words));
+    } catch (error) {
+      console.warn("Saving the guest deck to IndexedDB only", error);
+    }
+    void idbSet(key, words);
+  }, [guestUid, loadedGuest, words]);
+
+  const deck = useMemo(() => {
+    if (!guestUid) return { words, trashWords };
+    return {
+      words: words.filter((word) => !word.deletedAt),
+      trashWords: words.filter((word) => word.deletedAt)
+        .sort((a, b) => (b.deletedAt || 0) - (a.deletedAt || 0)),
+    };
+  }, [guestUid, words, trashWords]);
 
   return {
-    words,
+    ...deck,
     setWords,
-    trashWords,
     setTrashWords,
     initializing,
   };

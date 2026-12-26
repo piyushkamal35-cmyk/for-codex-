@@ -1,11 +1,10 @@
 import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 import confetti from 'canvas-confetti';
-import { doc, setDoc, getDoc, deleteDoc } from 'firebase/firestore';
+import { loadQuizState, saveQuizState } from '../utils/quizStorage';
 import { VocabularyWord, QuizMode } from '../types';
 import { geminiService } from '../geminiService';
 import { useAuth } from '../contexts/AuthContext';
-import { db } from '../firebase';
 
 export interface QuizQuestion {
   word: VocabularyWord;
@@ -26,10 +25,6 @@ interface UseQuizSessionParams {
   onClose: () => void;
   addXP: (amount: number, reason: string) => void;
   updateWordSRS: (id: string, quality: number) => void;
-}
-
-function getQuizStateDocRef(uid: string) {
-  return doc(db, 'vocabulary', `quizState_${uid}`);
 }
 
 function shuffleItems<T>(items: T[]): T[] {
@@ -78,19 +73,8 @@ export function useQuizSession({ words, onClose, addXP, updateWordSRS }: UseQuiz
         return;
       }
       try {
-        const snap = await getDoc(getQuizStateDocRef(user.uid));
-        if (isMounted && snap.exists()) {
-          const data = snap.data() as Partial<SavedQuizState>;
-          if (Array.isArray(data.questions) && data.questions.length > 0 && !data.quizFinished) {
-            setSavedQuizState({
-              quizMode: data.quizMode ?? null,
-              questions: data.questions,
-              currentQuestionIndex: data.currentQuestionIndex ?? 0,
-              answers: data.answers ?? {},
-              quizFinished: false,
-            });
-          }
-        }
+        const saved = await loadQuizState(user);
+        if (isMounted) setSavedQuizState(saved);
       } catch (e) {
         console.error('Failed to load quiz state', e);
       } finally {
@@ -108,12 +92,8 @@ export function useQuizSession({ words, onClose, addXP, updateWordSRS }: UseQuiz
     const saveState = async () => {
       if (!user || !quizStarted) return;
       try {
-        const docRef = getQuizStateDocRef(user.uid);
-        if (quizFinished) {
-          await deleteDoc(docRef);
-          return;
-        }
-        await setDoc(docRef, { quizMode, questions, currentQuestionIndex, answers, quizFinished });
+        const state = { quizMode, questions, currentQuestionIndex, answers, quizFinished };
+        await saveQuizState(user, quizFinished ? null : state);
       } catch (e) {
         console.error('Failed to save quiz state', e);
       }
@@ -276,7 +256,7 @@ export function useQuizSession({ words, onClose, addXP, updateWordSRS }: UseQuiz
     setSavedQuizState(null);
     if (!user) return;
     try {
-      await deleteDoc(getQuizStateDocRef(user.uid));
+      await saveQuizState(user, null);
     } catch (e) {
       console.error('Failed to discard saved quiz', e);
     }

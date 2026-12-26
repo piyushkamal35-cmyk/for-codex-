@@ -1,10 +1,22 @@
+import { Capacitor } from "@capacitor/core";
+
+export const isAndroidApp = Capacitor.getPlatform() === "android" || import.meta.env.MODE === "android";
+
 const normalizeBaseUrl = (value?: string): string => {
   if (!value) return "";
   return value.trim().replace(/\/+$/, "");
 };
 
 export const getApiBaseUrl = (): string => {
-  return normalizeBaseUrl(import.meta.env.VITE_API_BASE_URL);
+  return normalizeBaseUrl(import.meta.env.VITE_API_BASE_URL) ||
+    (isAndroidApp ? "https://for-codex.vercel.app" : "");
+};
+
+export const hasBackend = (): boolean => !isAndroidApp || Boolean(getApiBaseUrl());
+
+export const supportsLiveSocket = (): boolean => {
+  const origin = getApiBaseUrl() || window.location.origin;
+  return hasBackend() && !new URL(origin).hostname.endsWith(".vercel.app");
 };
 
 export const resolveApiUrl = (path: string): string => {

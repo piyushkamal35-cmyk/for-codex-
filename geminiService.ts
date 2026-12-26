@@ -1,21 +1,31 @@
 import { audioService } from "./services/audioService";
-import { resolveApiUrl } from "./utils/apiUrl";
+import { hasBackend, isAndroidApp, resolveApiUrl } from "./utils/apiUrl";
+import { findBundledWord } from "./utils/bundledVocabulary";
 import type { LessonContent } from "./components/dailyLesson/types";
 import type { RoleplayMessage, RoleplayEvaluation } from "./types/roleplay";
 
 async function postJson<T>(url: string, body: unknown, fallbackError: string): Promise<T> {
+  if (!hasBackend()) throw new Error("This feature needs a PinyinPal server connection.");
   const signal = typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
     ? AbortSignal.timeout(25000)
     : undefined;
 
-  const response = await fetch(resolveApiUrl(url), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal,
-  });
+  let response: Response;
+  try {
+    response = await fetch(resolveApiUrl(url), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal,
+    });
+  } catch {
+    throw new Error(signal?.aborted
+      ? "The PinyinPal server took too long. Please try again later."
+      : "Couldn’t reach the PinyinPal server. Check your connection.");
+  }
 
   if (!response.ok) {
+    if (response.status >= 500) throw new Error("The PinyinPal server is unavailable. Please try again later.");
     const errorBody = await response.json().catch(() => null) as { error?: string } | null;
     throw new Error(errorBody?.error || fallbackError);
   }
@@ -69,6 +79,13 @@ class GeminiService {
     example?: string;
     memorizationTip?: string;
   }> {
+    if (isAndroidApp || !navigator.onLine) {
+      const match = findBundledWord(english);
+      if (match) return match;
+      if (!hasBackend() || !navigator.onLine) {
+        throw new Error("This word isn’t in the offline dictionary. Try Discover for more words.");
+      }
+    }
     return postJson("/api/translate", { english }, "Failed to translate word");
   }
 
@@ -99,6 +116,10 @@ class GeminiService {
     pinyin: string,
     english: string,
   ): Promise<{ example: string; memorizationTip: string }> {
+    if (!hasBackend() || !navigator.onLine) {
+      const match = findBundledWord(hanzi);
+      return { example: match?.example || "", memorizationTip: match?.memorizationTip || "" };
+    }
     return postJson(
       "/api/enrich-word",
       { hanzi, pinyin, english },

@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { resolveWsUrl } from '../../../utils/apiUrl';
+import { hasBackend, resolveWsUrl, supportsLiveSocket } from '../../../utils/apiUrl';
 import toast from 'react-hot-toast';
 import { LiveTranscribeState, LiveTranscribeResult, LiveTranscribeConfig } from '../types';
 import { useAudioStreamer } from './useAudioStreamer';
@@ -95,6 +95,7 @@ export function useLiveTranscribeSession({
     const spoken = liveTranscriptRef.current.trim();
 
     try {
+      if (!spoken && !base64Audio) throw new Error('No recording received');
       const realResult = await evaluatePronunciationWithGemini({
         targetHanzi,
         targetPinyin,
@@ -105,6 +106,11 @@ export function useLiveTranscribeSession({
       applyAssessmentResult(realResult);
     } catch (err: unknown) {
       console.warn('Real Gemini evaluation fallback:', err);
+      if (!spoken) {
+        setState('idle');
+        toast.error('Couldn’t grade this recording. Please try again later.');
+        return;
+      }
       const evalResult = evaluateSpokenMatch(
         spoken,
         targetHanzi,
@@ -119,6 +125,10 @@ export function useLiveTranscribeSession({
 
   const startLiveTranscribe = useCallback(async () => {
     cleanupSession();
+    if (!hasBackend() || !navigator.onLine) {
+      toast.error('Connect to the internet to grade pronunciation.');
+      return;
+    }
     setErrorMessage(null);
     setLiveTranscript('');
     setAssessmentResult(null);
@@ -133,6 +143,7 @@ export function useLiveTranscribeSession({
       return;
     }
 
+    if (!supportsLiveSocket()) return;
     try {
       const wsUrl = resolveWsUrl(
         `/live?mode=transcribe&hanzi=${encodeURIComponent(

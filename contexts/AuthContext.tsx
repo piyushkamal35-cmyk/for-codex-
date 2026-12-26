@@ -12,6 +12,7 @@ import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase';
 import { UserProfile } from '../types';
 import { getOrCreateDeviceId } from '../utils/deviceIdentity';
+import { isAndroidApp } from '../utils/apiUrl';
 import { SkeletonAppShell } from '../components/SkeletonAppShell';
 
 const GUEST_MODE_KEY = 'pinyinpal_guest_mode';
@@ -131,7 +132,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const handleAuthChange = async (
       currentUser: User | null,
       dId: string,
-      isGuest: boolean
     ): Promise<void> => {
       if (currentUser) {
         setUser(currentUser);
@@ -140,9 +140,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
-      if (!isGuest) {
+      if (!isGuestModeEnabled()) {
         setUser(null);
         setProfile(null);
+        return;
+      }
+
+      if (isAndroidApp || !navigator.onLine) {
+        activateOfflineGuest(dId);
         return;
       }
 
@@ -162,12 +167,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const dId = await getOrCreateDeviceId();
         if (!isMounted) return;
 
-        const isGuest = isGuestModeEnabled();
         const unsubscribe = onAuthStateChanged(
           auth,
           async (currentUser) => {
             if (!isMounted) return;
-            await handleAuthChange(currentUser, dId, isGuest);
+            await handleAuthChange(currentUser, dId);
             if (isMounted) setLoading(false);
           },
           (error: unknown) => {
@@ -212,6 +216,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setGuestModeEnabled(true);
     const dId = await getOrCreateDeviceId();
 
+    if (isAndroidApp || !navigator.onLine) {
+      const guestUid = `guest_${dId}`;
+      setUser(createResilientGuestUser(guestUid));
+      setProfile(buildUserProfile(guestUid));
+      setLoading(false);
+      return;
+    }
     try {
       const cred = await signInAnonymously(auth);
       if (cred.user) {

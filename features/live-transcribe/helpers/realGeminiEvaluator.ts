@@ -52,6 +52,7 @@ export async function evaluatePronunciationWithGemini({
 }: EvaluateParams): Promise<LiveTranscribeResult> {
   const response = await fetch(resolveApiUrl('/api/assess-pronunciation'), {
     method: 'POST',
+    signal: typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(25000) : undefined,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       targetHanzi,

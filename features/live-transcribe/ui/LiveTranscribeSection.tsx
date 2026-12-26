@@ -7,6 +7,7 @@ import { LiveWaveformIndicator } from './LiveWaveformIndicator';
 import { LiveTranscriptBadge } from './LiveTranscriptBadge';
 import { RealFeedbackBreakdown } from './RealFeedbackBreakdown';
 import { MicPermissionBanner } from './MicPermissionBanner';
+import { supportsLiveSocket } from '../../../utils/apiUrl';
 
 const RATING_STYLES: Record<
   LiveTranscribeResult['rating'],
@@ -108,9 +109,9 @@ export const LiveTranscribeSection: React.FC<LiveTranscribeSectionProps> = ({
             <>
               <Mic size={18} />
               <span>Speak</span>
-              <span className="hidden sm:inline-flex items-center gap-0.5 text-[9px] uppercase tracking-wider font-extrabold bg-white/20 px-1.5 py-0.5 rounded-full ml-1">
+              {supportsLiveSocket() && <span className="hidden sm:inline-flex items-center gap-0.5 text-[9px] uppercase tracking-wider font-extrabold bg-white/20 px-1.5 py-0.5 rounded-full ml-1">
                 <Sparkles size={8} /> Live
-              </span>
+              </span>}
             </>
           )}
         </button>
@@ -128,11 +129,11 @@ export const LiveTranscribeSection: React.FC<LiveTranscribeSectionProps> = ({
               volumeLevel={volumeLevel}
               isListening={state === 'listening'}
             />
-            <LiveTranscriptBadge
+            {supportsLiveSocket() ? <LiveTranscriptBadge
               transcript={liveTranscript}
               targetHanzi={targetHanzi}
               targetPinyin={targetPinyin}
-            />
+            /> : <p className="text-xs text-center">Tap Stop &amp; Grade to send your recording for feedback.</p>}
           </motion.div>
         )}
       </AnimatePresence>
@@ -141,7 +142,7 @@ export const LiveTranscribeSection: React.FC<LiveTranscribeSectionProps> = ({
         <div className="flex flex-col items-center justify-center p-4 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200/80 dark:border-slate-700 animate-pulse">
           <div className="w-6 h-6 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin mb-2" />
           <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-            Gemini 3.5 Transcribe Live analyzing pronunciation & tone...
+            Checking your pronunciation and tones…
           </p>
         </div>
       )}

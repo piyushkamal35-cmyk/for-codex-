@@ -79,6 +79,7 @@ export const useMatchGameSession = (
   const [personalBest, setPersonalBest] = useState<number | null>(null);
   const [savedSession, setSavedSession] = useState<MatchSessionData | null>(null);
   const [isLoadingSession, setIsLoadingSession] = useState(true);
+  const cloudUserId = userId?.startsWith('guest_') ? undefined : userId;
 
   useEffect(() => {
     let isMounted = true;
@@ -104,9 +105,9 @@ export const useMatchGameSession = (
         }
       }
 
-      if (userId) {
+      if (cloudUserId) {
         try {
-          const snap = await getDoc(getMatchSessionDocRef(userId));
+          const snap = await getDoc(getMatchSessionDocRef(cloudUserId));
           if (isMounted && snap.exists()) {
             const data: unknown = snap.data();
             if (isValidMatchSession(data)) {
@@ -126,7 +127,7 @@ export const useMatchGameSession = (
     return () => {
       isMounted = false;
     };
-  }, [userId]);
+  }, [userId, cloudUserId]);
 
   const saveSessionState = async (
     qs: QuestionItem[],
@@ -145,9 +146,9 @@ export const useMatchGameSession = (
 
     writeStorage(getSessionStorageKey(userId), JSON.stringify(sessionData));
 
-    if (userId) {
+    if (cloudUserId) {
       try {
-        await setDoc(getMatchSessionDocRef(userId), sessionData);
+        await setDoc(getMatchSessionDocRef(cloudUserId), sessionData);
       } catch (e: unknown) {
         console.error('Failed saving session to Firebase', e);
       }
@@ -157,9 +158,9 @@ export const useMatchGameSession = (
   const clearSavedSession = async (): Promise<void> => {
     removeStorage(getSessionStorageKey(userId));
     setSavedSession(null);
-    if (userId) {
+    if (cloudUserId) {
       try {
-        await deleteDoc(getMatchSessionDocRef(userId));
+        await deleteDoc(getMatchSessionDocRef(cloudUserId));
       } catch (e: unknown) {
         console.error('Failed clearing session from Firebase', e);
       }

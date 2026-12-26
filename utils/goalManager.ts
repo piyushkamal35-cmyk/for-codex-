@@ -2,6 +2,7 @@ import { User } from 'firebase/auth';
 import { doc, DocumentReference, getDoc, setDoc } from 'firebase/firestore';
 import toast from 'react-hot-toast';
 import { db } from '../firebase';
+import { STATS_CACHE_KEY } from '../constants';
 import { getISTDateString, getISTWeekStartString } from '../utils';
 import {
   CachedStatsData,
@@ -53,13 +54,24 @@ interface XpStatsUpdate {
   shields?: number;
 }
 
-const fetchUserStatsDoc = async (
-  uid: string
-): Promise<{ statsRef: DocumentReference; currentData: UserStatsDocument }> => {
-  const statsRef = doc(db, 'vocabulary', `userStats_${uid}`);
+export const statsReference = (uid: string): DocumentReference | null =>
+  uid.startsWith('guest_') ? null : doc(db, 'vocabulary', `userStats_${uid}`);
+
+export const readGuestStats = (uid: string): UserStatsDocument => {
+  try {
+    return JSON.parse(localStorage.getItem(STATS_CACHE_KEY(uid)) || '{}') ?? {};
+  } catch {
+    return {};
+  }
+};
+
+export const saveGuestStats = (uid: string, stats: UserStatsDocument): void => {
+  localStorage.setItem(STATS_CACHE_KEY(uid), JSON.stringify(stats));
+};
+
+const fetchUserStatsDoc = async (statsRef: DocumentReference): Promise<UserStatsDocument> => {
   const snap = await getDoc(statsRef);
-  const currentData = snap.exists() ? (snap.data() as UserStatsDocument) : {};
-  return { statsRef, currentData };
+  return snap.exists() ? (snap.data() as UserStatsDocument) : {};
 };
 
 const notifyStreakUpdate = (streakUpdated: boolean, newStreak: number): void => {
@@ -81,7 +93,8 @@ const commitGoalProgressUpdate = async (
   buildPatch: (currentData: UserStatsDocument, todayString: string) => DailyGoalPatch | null
 ): Promise<StreakShieldResult | null> => {
   const todayString = getISTDateString();
-  const { statsRef, currentData } = await fetchUserStatsDoc(uid);
+  const statsRef = statsReference(uid);
+  const currentData = statsRef ? await fetchUserStatsDoc(statsRef) : readGuestStats(uid);
   const patch = buildPatch(currentData, todayString);
   if (!patch) return null;
 
@@ -115,12 +128,11 @@ const commitGoalProgressUpdate = async (
     ...patch.extraDbFields,
   };
 
-  await setDoc(statsRef, { ...updates, userId: uid }, { merge: true });
-
-  saveCachedUserStats(uid, {
+  if (statsRef) await setDoc(statsRef, { ...updates, userId: uid }, { merge: true });
+  const cache = statsRef ? saveCachedUserStats : saveGuestStats;
+  cache(uid, {
     ...currentData,
-    streak: newStreak,
-    shields: newShields,
+    ...updates,
     dailyCount,
     dailyLessonCompletedToday: dailyLessonCompleted,
     playedAllToday: playedAll,
@@ -209,7 +221,8 @@ export const handleAddXpInDb = async (
   amount: number,
   reason: string
 ): Promise<XpUpdateResult> => {
-  const { statsRef, currentData } = await fetchUserStatsDoc(user.uid);
+  const statsRef = statsReference(user.uid);
+  const currentData = statsRef ? await fetchUserStatsDoc(statsRef) : readGuestStats(user.uid);
 
   let newTotalXP = (currentData.totalXP || 0) + amount;
   const thisWeekStart = getISTWeekStartString();
@@ -239,15 +252,9 @@ export const handleAddXpInDb = async (
     ...(reward.rewardShields > 0 ? { shields: newShields } : {}),
   };
 
-  await setDoc(statsRef, updates, { merge: true });
-
-  saveCachedUserStats(user.uid, {
-    ...currentData,
-    totalXP: newTotalXP,
-    weeklyXP: newWeeklyXP,
-    xpHistory: newXpHistory,
-    ...(reward.rewardShields > 0 ? { shields: newShields } : {}),
-  });
+  if (statsRef) await setDoc(statsRef, updates, { merge: true });
+  const cache = statsRef ? saveCachedUserStats : saveGuestStats;
+  cache(user.uid, { ...currentData, ...updates });
 
   toast.success(`+${amount} XP: ${reason}`, { icon: '✨' });
   return {

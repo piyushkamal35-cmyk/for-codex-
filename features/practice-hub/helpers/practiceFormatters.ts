@@ -29,7 +29,7 @@ export const PRACTICE_MODES: readonly PracticeModeConfig[] = [
       'Rigorous multiple-choice evaluation testing character recognition, tones, and definitions.',
     durationEstimate: '~2 min',
     xpReward: 30,
-    minWordsRequired: 1,
+    minWordsRequired: 4,
     actionLabel: 'Launch Quiz',
     accent: 'indigo',
   },

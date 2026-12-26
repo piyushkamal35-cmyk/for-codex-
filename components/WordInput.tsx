@@ -28,7 +28,7 @@ export const WordInput: React.FC<WordInputProps> = ({
             type="text"
             value={inputWord}
             onChange={(e) => setInputWord(e.target.value)}
-            placeholder="Type any English word (e.g., 'Awesome')"
+            placeholder={onOpenVocabBot ? "Type any English word (e.g., 'Awesome')" : "Offline dictionary • Try ‘water’ or 水"}
             className="w-full pl-4 sm:pl-5 pr-12 py-3 sm:py-3.5 bg-transparent focus:ring-0 focus:outline-none transition-all text-slate-900 dark:text-white font-semibold text-base sm:text-lg placeholder-slate-400 dark:placeholder-slate-500"
           />
           {onOpenVocabBot && (

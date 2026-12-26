@@ -4,6 +4,8 @@ import { useVocabulary } from "../contexts/VocabularyContext";
 import { VocabularyWord } from "../types";
 import { useAuth } from "../contexts/AuthContext";
 import { geminiService } from "../geminiService";
+import { hasBackend } from "../utils/apiUrl";
+import toast from "react-hot-toast";
 
 import { WordCard } from "./WordCard";
 import { SkeletonWordCard } from "./SkeletonWordCard";
@@ -181,7 +183,7 @@ export const Dashboard: React.FC = () => {
         setInputWord={setInputWord}
         handleSubmit={handleSubmit}
         loading={loading}
-        onOpenVocabBot={() => setIsVocabBotOpen(true)}
+        onOpenVocabBot={hasBackend() && navigator.onLine ? () => setIsVocabBotOpen(true) : undefined}
       />
 
       <DashboardToolbar
@@ -293,9 +295,9 @@ export const Dashboard: React.FC = () => {
       />
 
       <BottomNav
-        wordsCount={words.length}
+        wordsCount={allWords.length}
         onLesson={() => setIsLessonOpen(true)}
-        onTutor={() => setIsChatOpen(true)}
+        onTutor={() => hasBackend() && navigator.onLine ? setIsChatOpen(true) : toast("AI Tutor needs a PinyinPal server connection.")}
         onDiscover={handleOpenDiscover}
         activeModal={activeBottomNavModal}
         isLessonReady={isLessonReadyToday}

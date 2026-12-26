@@ -1,8 +1,9 @@
-import { useCallback } from "react";
+import { useCallback, useMemo, type Dispatch, type SetStateAction } from "react";
 import { User } from "firebase/auth";
 import { deleteDoc, updateDoc, doc, writeBatch } from "firebase/firestore";
 import toast from "react-hot-toast";
 import { db } from "../firebase";
+import type { VocabularyWord } from "../types";
 
 interface UseVocabularyTrashOpsReturn {
   deleteWord: (id: string) => Promise<void>;
@@ -48,8 +49,30 @@ const bulkUpdateWordTrashState = async (
 };
 
 export const useVocabularyTrashOps = (
-  user: User | null
+  user: User | null,
+  setWords: Dispatch<SetStateAction<VocabularyWord[]>>
 ): UseVocabularyTrashOpsReturn => {
+  const localTrash = useMemo<UseVocabularyTrashOpsReturn>(() => {
+    const change = async (ids: string[], action: "trash" | "restore" | "delete") => {
+      if (!ids.length) return;
+      const selected = new Set(ids);
+      const deletedAt = action === "trash" ? Date.now() : undefined;
+      setWords((items) => action === "delete"
+        ? items.filter((word) => !selected.has(word.id))
+        : items.map((word) => selected.has(word.id) ? { ...word, deletedAt } : word)
+      );
+      const label = { trash: "moved to trash", restore: "restored", delete: "permanently deleted" };
+      toast.success(`${ids.length === 1 ? "Word" : ids.length + " words"} ${label[action]}`);
+    };
+    return {
+      deleteWord: (id) => change([id], "trash"),
+      bulkDeleteWords: (ids) => change(ids, "trash"),
+      restoreWord: (id) => change([id], "restore"),
+      bulkRestore: (ids) => change(ids, "restore"),
+      hardDeleteWord: (id) => change([id], "delete"),
+      bulkHardDelete: (ids) => change(ids, "delete"),
+    };
+  }, [setWords]);
   const deleteWord = useCallback(
     async (id: string): Promise<void> => {
       if (!user) return;
@@ -134,6 +157,7 @@ export const useVocabularyTrashOps = (
     [user]
   );
 
+  if (user?.providerId === "guest-device") return localTrash;
   return {
     deleteWord,
     bulkDeleteWords,

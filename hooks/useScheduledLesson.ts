@@ -2,6 +2,7 @@ import { type Dispatch, type SetStateAction, useState, useEffect, useCallback, u
 import { useAuth } from "../contexts/AuthContext";
 import { useVocabulary } from "../contexts/VocabularyContext";
 import { LessonContent } from "../components/dailyLesson/types";
+import { getLocalLesson } from "../components/dailyLesson/lessonStorage";
 import { getISTDateString } from "../utils";
 import {
   checkLessonExistsInFirestore,
@@ -37,6 +38,12 @@ export const useScheduledLesson = (): UseScheduledLessonReturn => {
   const checkTodayStatus = useCallback(async (): Promise<void> => {
     if (!user) return;
     const today = getISTDateString();
+    const localLesson = getLocalLesson(user, today);
+    if (localLesson || user.providerId === "guest-device") {
+      setIsLessonReadyToday(Boolean(localLesson));
+      setCachedLesson(localLesson);
+      return;
+    }
     const { exists, lesson } = await checkLessonExistsInFirestore(user.uid, today);
     if (!isMountedRef.current) return;
 

@@ -27,6 +27,8 @@ import {
   clearAllDiscoverBuffersInDb,
 } from '../utils/discover/discoverRemoval';
 import { subscribeDiscoverDeck } from '../utils/discover/discoverSubscription';
+import { hasBackend } from '../utils/apiUrl';
+import { bundledWords, bundledSentences } from '../utils/bundledVocabulary';
 
 interface UseDiscoverQueueReturn {
   discoveredWords: DiscoverItem[];
@@ -63,7 +65,7 @@ const executeDeckRefill = async ({
   runGenerate,
   errorLabel,
 }: DeckRefillConfig): Promise<void> => {
-  if (isRefillingRef.current || !navigator.onLine) return;
+  if (isRefillingRef.current || !navigator.onLine || !hasBackend()) return;
   if (Date.now() - lastRefillTimeRef.current < 6000) return;
   if (itemsRef.current.length >= DISCOVER_MAX_SLOTS) return;
 
@@ -177,6 +179,13 @@ export const useDiscoverQueue = (
       return;
     }
 
+    if (user.providerId === 'guest-device' || !hasBackend()) {
+      const seenWords = getSeenWordsSet(user.uid);
+      const seenSentences = getSeenSentencesSet(user.uid);
+      setDiscoveredWords(bundledWords.filter(item => !isWordSeen(item, seenWords)));
+      setDiscoveredSentences(bundledSentences.filter(item => !isSentenceSeen(item, seenSentences)));
+      return;
+    }
     performDiscoverQueueCleanup(user.uid);
     setDiscoveredWords(getCachedDiscoverWords(user.uid));
     setDiscoveredSentences(getCachedDiscoverSentences(user.uid));
@@ -236,7 +245,7 @@ export const useDiscoverQueue = (
         return next;
       });
 
-      if (user) {
+      if (user && user.providerId !== 'guest-device' && hasBackend()) {
         await deleteDiscoverWordDoc(user.uid, id, hanzi);
       }
     },
@@ -258,7 +267,7 @@ export const useDiscoverQueue = (
         return next;
       });
 
-      if (user) {
+      if (user && user.providerId !== 'guest-device' && hasBackend()) {
         await deleteDiscoverSentenceDoc(user.uid, id, hanzi);
       }
     },
@@ -267,6 +276,11 @@ export const useDiscoverQueue = (
 
   const refreshDiscoverBuffer = useCallback(async (): Promise<void> => {
     if (!user) return;
+    if (user.providerId === 'guest-device' || !hasBackend()) {
+      setDiscoveredWords(bundledWords);
+      setDiscoveredSentences(bundledSentences);
+      return;
+    }
     const currentWords = discoveredWordsRef.current;
     const currentSentences = discoveredSentencesRef.current;
     setDiscoveredWords([]);
@@ -304,9 +318,10 @@ export const useDiscoverQueue = (
     refillDiscoverSentences,
   ]);
 
+  const existing = new Set(words.map(word => word.hanzi));
   return {
-    discoveredWords,
-    discoveredSentences,
+    discoveredWords: discoveredWords.filter(item => !existing.has(item.hanzi)),
+    discoveredSentences: discoveredSentences.filter(item => !existing.has(item.hanzi)),
     isRefillingWords,
     isRefillingSentences,
     refillDiscoverWords,

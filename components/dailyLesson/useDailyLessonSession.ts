@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { doc, getDoc, setDoc } from "firebase/firestore";
+import { doc, getDoc } from "firebase/firestore";
 import { db } from "../../firebase";
 import { geminiService } from "../../geminiService";
 import { getISTDateString } from "../../utils";
@@ -8,7 +8,9 @@ import { useVocabulary } from "../../contexts/VocabularyContext";
 import { LessonContent, Stage } from "./types";
 import { VocabularyWord } from "../../types";
 import { useScheduledLesson } from "../../hooks/useScheduledLesson";
-import { StoryGenerationSource } from "../../features/daily-story/types";
+import { hasBackend } from "../../utils/apiUrl";
+import { getLocalLesson, saveDailyLesson } from "./lessonStorage";
+import { FALLBACK_LESSON } from "../../data/serverFallbacks";
 import confetti from "canvas-confetti";
 import toast from "react-hot-toast";
 
@@ -28,26 +30,6 @@ const getWordEnglishLists = (words: VocabularyWord[]) => ({
   unmastered: words.filter((w) => !w.mastered).map((w) => w.english),
   mastered: words.filter((w) => w.mastered).map((w) => w.english),
 });
-
-const buildDailyLessonRecord = (
-  data: LessonContent,
-  todayString: string,
-  source: StoryGenerationSource
-): LessonContent => {
-  const now = Date.now();
-  return {
-    ...data,
-    storyDate: data.storyDate || todayString,
-    formattedDate: data.formattedDate,
-    isPregenerated: false,
-    generatedAt: now,
-    createdAt: now,
-    targetDate: todayString,
-    createdDateStr: todayString,
-    generationSource: source,
-    scheduledForDate: todayString,
-  };
-};
 
 export const useDailyLessonSession = (
   onClose: () => void,
@@ -86,20 +68,22 @@ export const useDailyLessonSession = (
 
       const todayString = getISTDateString();
 
-      if (cachedLesson && getLessonDate(cachedLesson) === todayString) {
-        applyLesson(cachedLesson, false);
+      const available = cachedLesson && getLessonDate(cachedLesson) === todayString
+        ? cachedLesson
+        : getLocalLesson(user, todayString);
+      if (available) {
+        applyLesson(available, false);
         setLoading(false);
         return;
       }
 
       setLoading(true);
       try {
-        const lessonRef = doc(db, "dailyLessons", `${user.uid}_${todayString}`);
-        const lessonSnap = await getDoc(lessonRef);
-
-        if (lessonSnap.exists() && isMounted) {
-          const existingLesson = lessonSnap.data() as LessonContent;
-          if (getLessonDate(existingLesson) === todayString) {
+        if (user.providerId !== "guest-device") {
+          const lessonSnap = await getDoc(doc(db, "dailyLessons", `${user.uid}_${todayString}`));
+          if (!isMounted) return;
+          const existingLesson = lessonSnap.data() as LessonContent | undefined;
+          if (existingLesson && getLessonDate(existingLesson) === todayString) {
             applyLesson(existingLesson, true);
             return;
           }
@@ -111,17 +95,16 @@ export const useDailyLessonSession = (
           source: "automatic_today",
         });
 
-        const lessonData = buildDailyLessonRecord(generated, todayString, "automatic_today");
-        await setDoc(lessonRef, lessonData, { merge: true }).catch((e) =>
-          console.warn("Firestore save warning:", e)
-        );
+        const lessonData = await saveDailyLesson(user, generated, todayString, "automatic_today");
 
         if (isMounted) {
           applyLesson(lessonData, true);
         }
       } catch (err) {
         console.error("Daily lesson load error:", err);
-        toast.error("Failed to load daily lesson. Retrying...");
+        if (!isMounted) return;
+        applyLesson({ ...FALLBACK_LESSON, storyDate: todayString, targetDate: todayString }, false);
+        toast("Server unavailable. Opening the offline lesson.");
       } finally {
         if (isMounted) setLoading(false);
       }
@@ -207,9 +190,9 @@ export const useDailyLessonSession = (
   };
 
   const handleRegenerateStory = async () => {
-    if (isRegenerating) return;
+    if (isRegenerating || !user) return;
 
-    if (user) {
+    if (user.providerId !== "guest-device") {
       try {
         const statsRef = doc(db, "vocabulary", `userStats_${user.uid}`);
         const snap = await getDoc(statsRef);
@@ -238,14 +221,7 @@ export const useDailyLessonSession = (
         source: "manual_regeneration",
       });
 
-      const newLesson = buildDailyLessonRecord(rawNewLesson, todayString, "manual_regeneration");
-
-      if (user) {
-        const lessonRef = doc(db, "dailyLessons", `${user.uid}_${todayString}`);
-        await setDoc(lessonRef, newLesson, { merge: true }).catch((e) =>
-          console.warn("Firestore save warning:", e)
-        );
-      }
+      const newLesson = await saveDailyLesson(user, rawNewLesson, todayString, "manual_regeneration");
 
       setCachedLesson(newLesson);
       setLesson(newLesson);
@@ -288,7 +264,7 @@ export const useDailyLessonSession = (
     submitQuiz,
     handleFinishLesson,
     getQuizScore,
-    handleRegenerateStory,
+    handleRegenerateStory: hasBackend() && navigator.onLine ? handleRegenerateStory : undefined,
     isRegenerating,
     dailyLessonCompletedToday,
   };

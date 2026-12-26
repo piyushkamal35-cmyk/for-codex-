@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { User } from 'firebase/auth';
-import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
-import { db } from '../firebase';
+import { getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import { DAILY_ADD_GOAL, DAILY_PRACTICE_GOAL } from '../constants';
 import { getISTDateString, getISTWeekStartString } from '../utils';
 import {
@@ -16,6 +15,9 @@ import {
   handleRecordPlayAllInDb,
   handleRecordPracticeInDb,
   handleAddXpInDb,
+  statsReference,
+  readGuestStats,
+  saveGuestStats,
   UserStatsDocument,
 } from '../utils/goalManager';
 
@@ -74,6 +76,7 @@ export const useVocabularyStats = (user: User | null): UseVocabularyStatsReturn 
 
     let isCancelled = false;
     let hasFetchedServerStats = false;
+    const statsRef = statsReference(user.uid);
 
     const initStats = async (): Promise<void> => {
       const cached = await loadCachedUserStats(user.uid);
@@ -90,12 +93,15 @@ export const useVocabularyStats = (user: User | null): UseVocabularyStatsReturn 
 
     const fetchStats = async (): Promise<void> => {
       try {
-        const statsRef = doc(db, 'vocabulary', `userStats_${user.uid}`);
-        const snap = await getDoc(statsRef);
-        if (isCancelled || !snap.exists()) return;
-
-        hasFetchedServerStats = true;
-        const data = snap.data() as UserStatsDocument;
+        let data: UserStatsDocument;
+        if (statsRef) {
+          const snap = await getDoc(statsRef);
+          if (isCancelled || !snap.exists()) return;
+          hasFetchedServerStats = true;
+          data = snap.data() as UserStatsDocument;
+        } else {
+          data = readGuestStats(user.uid);
+        }
         const todayString = getISTDateString();
 
         const serverDailyCount = data.lastDailyCountDate === todayString ? data.dailyCount || 0 : 0;
@@ -112,7 +118,7 @@ export const useVocabularyStats = (user: User | null): UseVocabularyStatsReturn 
         const thisWeekStart = getISTWeekStartString();
         if (currentWeekStart !== thisWeekStart) {
           currentWeeklyXP = 0;
-          await setDoc(
+          if (statsRef) await setDoc(
             statsRef,
             { weeklyXP: 0, weekStart: thisWeekStart, weeklyRewardClaimed: false },
             { merge: true }
@@ -127,7 +133,7 @@ export const useVocabularyStats = (user: User | null): UseVocabularyStatsReturn 
           todayString
         );
 
-        if (protection.needsDbUpdate) {
+        if (statsRef && protection.needsDbUpdate) {
           await updateDoc(statsRef, {
             shields: protection.shields,
             lastStreakDate: protection.lastStreakDateString,
@@ -149,7 +155,7 @@ export const useVocabularyStats = (user: User | null): UseVocabularyStatsReturn 
         setWeeklyXP(currentWeeklyXP);
         setXpHistory(currentXpHistory);
 
-        saveCachedUserStats(user.uid, {
+        const stats = {
           streak: finalStreak,
           shields: finalShields,
           totalXP: currentXP,
@@ -159,13 +165,21 @@ export const useVocabularyStats = (user: User | null): UseVocabularyStatsReturn 
           dailyCount: serverDailyCount,
           playedAllToday: serverPlayedAll,
           practiceCount: serverPracticeCount,
+        };
+        if (statsRef) saveCachedUserStats(user.uid, stats);
+        else saveGuestStats(user.uid, {
+          ...data,
+          ...stats,
+          lastStreakDate: protection.lastStreakDateString,
+          weekStart: thisWeekStart,
+          weeklyRewardClaimed: currentWeekStart === thisWeekStart && data.weeklyRewardClaimed,
         });
       } catch (e: unknown) {
         console.error('Error fetching stats:', e);
       }
     };
 
-    void initStats();
+    if (statsRef) void initStats();
     void fetchStats();
 
     return () => {

@@ -4,8 +4,9 @@ import App from './App';
 import './index.css';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { registerSW } from 'virtual:pwa-register';
+import { isAndroidApp } from './utils/apiUrl';
 
-registerSW();
+if (!isAndroidApp) registerSW();
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {

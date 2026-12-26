@@ -48,6 +48,7 @@ const persistGeneratedDiscoverItems = async (
     createdAt: now,
   }));
 
+  if (userId.startsWith('guest_')) return generatedWithIds;
   try {
     const batch = writeBatch(db);
     generatedWithIds.forEach((item) => {
