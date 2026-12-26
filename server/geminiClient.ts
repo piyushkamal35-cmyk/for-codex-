@@ -1,3 +1,4 @@
+import { reserveNvidiaRequest } from "./nvidiaLimit.js";
 import { GoogleGenAI } from "@google/genai";
 export {
   FALLBACK_LESSON,
@@ -151,7 +152,10 @@ export async function generateContentWithFallback(
   const deadline = Date.now() + 21000;
   if (key && messages) {
     try {
-      return await stepText(key, params, messages, gemini ? 11000 : 21000);
+      if (await reserveNvidiaRequest()) {
+        return await stepText(key, params, messages, gemini ? 11000 : 21000);
+      }
+      if (!gemini) throw new Error("NVIDIA rate limit reached");
     } catch (err) {
       const status = err instanceof Error && /^HTTP \d{3}$/.test(err.message) ? err.message :
         err instanceof Error ? err.name : "unknown";
